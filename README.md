@@ -30,7 +30,7 @@ LinkGuard integrates transparent heuristics with external threat intelligence AP
 - **Google Safe Browsing v4**: Industry-standard database of malicious, phishing, and malware threats.
 - **URLScan.io**: Automated sandbox scanning and domain reputation analysis.
 
-> **Security & Privacy Guarantee**: API keys are stored strictly in-memory during server runtime and are never persisted to disk or exposed in client responses (only masked indicators `vt_t••••••••7890` are returned).
+> **Local security:** API keys entered in the development Settings panel are kept in memory and responses expose only configured/unconfigured status and a fixed mask. Hosted deployments must supply keys through private server environment variables. External threat-intelligence scans send the submitted URL to the chosen provider.
 
 ## Tech Stack & Architecture
 
@@ -51,13 +51,17 @@ LinkGuard integrates transparent heuristics with external threat intelligence AP
 npm install
 npm start
 ```
-Then navigate to `http://localhost:3000` in your web browser.
+Then navigate to `http://127.0.0.1:3000` in your web browser. The server binds to loopback by default and rejects cross-origin browser API calls.
 
 ### Configuring API Keys
 1. Navigate to the **API KEYS** tab in the top navigation strip.
 2. Enter your API keys for VirusTotal, Google Safe Browsing, and/or URLScan.io.
 3. Click **SAVE** — keys take effect immediately for all subsequent scans.
 4. Toggle the **THREAT INTEL** switch beside the Link Inspector search bar.
+
+Runtime key settings are disabled in production or when the server binds to a non-loopback address. A hosted instance must add appropriate authentication, rate limits, and network egress controls before accepting untrusted traffic; do not publish a credential-enabled instance without these controls.
+
+Redirect previews support only standard HTTP(S) ports and no embedded credentials. Every hop is checked for a public address, and the outgoing request uses the vetted IP while retaining normal TLS hostname validation. Private, reserved, unresolved, or mixed public/private destinations are blocked. These controls reduce SSRF risk but are not a penetration-test guarantee.
 
 ### Running Client-Side Only (Offline Mode)
 Simply double-click or open `public/index.html` directly in any web browser.
@@ -70,4 +74,5 @@ npm test
 ## Disclaimer
 
 LinkGuard is a heuristic diagnostic and educational tool, not an absolute guarantee of safety. A "Low risk" result does not guarantee a URL is benign, and a "High risk" result flags high-suspicion patterns common in phishing campaigns.
+
 

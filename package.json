@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node server/tests/engine.test.js"
+    "test": "node server/tests/engine.test.js && node --test server/tests/resolver.test.js server/tests/settings.test.js"
   },
   "keywords": [
     "security",
@@ -24,3 +24,4 @@
     "express": "^4.21.2"
   }
 }
+

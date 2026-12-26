@@ -18,6 +18,9 @@ const rootDir = path.resolve(__dirname, '..');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
+const localHost = value => ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(value);
+const localSettings = localHost(HOST) && process.env.NODE_ENV !== 'production';
 
 /**
  * In-memory API key store (never written to disk).
@@ -30,21 +33,25 @@ const API_KEYS = {
 };
 
 function maskKey(key) {
-  if (!key || key.length < 8) return key ? '••••••••' : '';
-  return key.slice(0, 4) + '••••••••' + key.slice(-4);
+  return key ? '••••••••' : '';
 }
 
 // Middleware
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(rootDir, 'public')));
 
-// CORS headers for permissive local access
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(200);
+// This is a same-origin application. In local mode, reject non-local Host
+// headers (including DNS-rebinding requests) and cross-origin browser calls.
+app.use('/api', (req, res, next) => {
+  if (!localHost(HOST)) return next();
+  try {
+    const host = new URL('http://' + req.get('host'));
+    const origin = req.get('origin');
+    if (!localHost(host.hostname) || (origin && new URL(origin).origin !== host.origin)) {
+      return res.status(403).json({ error: 'Only same-origin local requests are allowed.' });
+    }
+  } catch {
+    return res.status(403).json({ error: 'Invalid request origin.' });
   }
   next();
 });
@@ -195,10 +202,16 @@ app.get('/api/keys', (req, res) => {
  * Stores keys in-memory for this session.
  */
 app.post('/api/keys', (req, res) => {
-  const { virusTotal, googleSafeBrowsing, urlScan } = req.body || {};
-  if (virusTotal         !== undefined) API_KEYS.virusTotal         = virusTotal.trim();
-  if (googleSafeBrowsing !== undefined) API_KEYS.googleSafeBrowsing = googleSafeBrowsing.trim();
-  if (urlScan            !== undefined) API_KEYS.urlScan            = urlScan.trim();
+  if (!localSettings) return res.status(403).json({ error: 'Runtime key settings are only available in local development. Configure server environment variables instead.' });
+  const supplied = req.body || {};
+  const names = ['virusTotal', 'googleSafeBrowsing', 'urlScan'];
+  if (names.some(name => supplied[name] !== undefined &&
+      (typeof supplied[name] !== 'string' || supplied[name].length > 1024))) {
+    return res.status(400).json({ error: 'Invalid API key format.' });
+  }
+  for (const name of names) {
+    if (supplied[name] !== undefined) API_KEYS[name] = supplied[name].trim();
+  }
 
   return res.json({
     saved: true,
@@ -372,10 +385,11 @@ app.get('*', (req, res) => {
 });
 
 // Start Server
-app.listen(PORT, () => {
+app.listen(PORT, HOST, () => {
   console.log(`===============================================`);
   console.log(`🛡️  LinkGuard Server listening on port ${PORT}`);
   console.log(`📡 URL: http://localhost:${PORT}`);
   console.log(`✨ Mode: Full-Stack (Offline-compatible frontend)`);
   console.log(`===============================================`);
 });
+
